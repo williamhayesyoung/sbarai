@@ -55,8 +55,9 @@ type Model struct {
 	modName   string
 	modCode   string
 	summary   string
-	backupDir string
-	errMsg    string
+	backupDir     string
+	installedName string
+	errMsg        string
 	doneMsg   string
 }
 
@@ -174,6 +175,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.msgs = append(m.msgs, llm.Message{Role: "assistant", Content: msg.reply})
 		m.modName, m.modCode = sbcontext.ExtractModule(msg.reply)
+		if m.installedName != "" {
+			// Refining an installed module: keep writing to the same file.
+			m.modName = m.installedName
+		}
 		if i := strings.Index(msg.reply, "```"); i > 0 {
 			m.summary = strings.TrimSpace(msg.reply[:i])
 		}
@@ -193,6 +198,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.state = stateDone
+		m.installedName = m.modName
 		m.doneMsg = fmt.Sprintf("Installed items/%s.lua and reloaded sketchybar.\nBackup: %s", m.modName, msg.backupDir)
 		return m, nil
 
@@ -280,6 +286,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case stateDone:
+		if msg.Type == tea.KeyUp {
+			m.state = stateRefine
+			m.input.Placeholder = "what should change?"
+			m.input.Focus()
+			return m, textinput.Blink
+		}
 		return m, tea.Quit
 	}
 	return m, nil
@@ -305,7 +317,7 @@ func (m Model) View() string {
 		body = "\n" + info + "\n" + borderStyle.Render(m.view.View()) + "\n" +
 			dimStyle.Render("s: install · r: refine · e: edit in $EDITOR · ↑/↓ scroll · q: quit")
 	case stateDone:
-		body = "\n" + okStyle.Render("✓ "+m.doneMsg) + "\n\n" + dimStyle.Render("any key: quit")
+		body = "\n" + okStyle.Render("✓ "+m.doneMsg) + "\n\n" + dimStyle.Render("↑: refine installed module · any other key: quit")
 	case stateError:
 		body = "\n" + errStyle.Render("✗ "+m.errMsg) + "\n\n" + dimStyle.Render("r: refine · q: quit")
 	}
