@@ -7,8 +7,10 @@ Describe a widget → sbarai generates a Lua module matching your existing confi
 ## Install
 
 ```sh
-go build -o sbarai .
+./install.sh   # builds and installs to ~/.local/bin (override with SBARAI_BIN_DIR)
 ```
+
+Or manually: `go build -o sbarai .`
 
 ## Usage
 
