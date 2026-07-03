@@ -375,7 +375,7 @@ func (m Model) View() string {
 	var body string
 	switch m.state {
 	case statePrompt:
-		body = "\nDescribe the widget you want:\n\n" + m.input.View() + "\n\n" + dimStyle.Render("enter: generate · esc: quit")
+		body = "\nDescribe the widget you want:\n\n" + m.input.View() + "\n"
 		if len(m.modules) > 0 {
 			var chips []string
 			for i, name := range m.modules {
@@ -385,12 +385,15 @@ func (m Model) View() string {
 					chips = append(chips, chipStyle.Render(name))
 				}
 			}
-			hint := "←/→: select module to edit"
-			if m.selected >= 0 {
-				hint = "enter: edit " + m.modules[m.selected] + " · esc: deselect"
-			}
-			body += "\n\nInstalled modules:\n" + strings.Join(chips, " ") + "\n" + dimStyle.Render(hint)
+			body += "\nInstalled modules:\n" + strings.Join(chips, " ") + "\n"
 		}
+		hint := "enter: generate · esc: quit"
+		if m.selected >= 0 {
+			hint = "enter: edit " + m.modules[m.selected] + " · esc: deselect"
+		} else if len(m.modules) > 0 {
+			hint += " · ←/→: select module to edit"
+		}
+		body += "\n" + dimStyle.Render(hint)
 	case stateRefine:
 		body = "\nRefine " + titleStyle.Render(m.modName) + ":\n\n" + m.input.View() + "\n\n" + dimStyle.Render("enter: regenerate · esc: back to preview")
 	case stateGenerating:
