@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -35,7 +37,9 @@ var (
 	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("203"))
 	okStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("114"))
-	borderStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1)
+	borderStyle  = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1)
+	chipStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Background(lipgloss.Color("236")).Padding(0, 1)
+	selChipStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("232")).Background(lipgloss.Color("212")).Padding(0, 1)
 )
 
 // Model is the top-level Bubble Tea model.
@@ -59,6 +63,9 @@ type Model struct {
 	installedName string
 	errMsg        string
 	doneMsg   string
+
+	modules  []string // existing items/*.lua module names
+	selected int      // index into modules; -1 = none (text input active)
 }
 
 // New builds the initial model.
@@ -76,7 +83,26 @@ func New(backend llm.Backend, configDir string) Model {
 		input:     ti,
 		spin:      sp,
 		view:      viewport.New(80, 20),
+		modules:   listModules(configDir),
+		selected:  -1,
 	}
+}
+
+// listModules returns module names from items/*.lua, excluding init.
+func listModules(configDir string) []string {
+	entries, err := os.ReadDir(filepath.Join(configDir, "items"))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".lua") || e.Name() == "init.lua" {
+			continue
+		}
+		names = append(names, strings.TrimSuffix(e.Name(), ".lua"))
+	}
+	sort.Strings(names)
+	return names
 }
 
 func (m Model) Init() tea.Cmd { return textinput.Blink }
@@ -213,9 +239,56 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// loadModule opens an existing installed module for preview/refine.
+func (m Model) loadModule(name string) (tea.Model, tea.Cmd) {
+	data, err := os.ReadFile(filepath.Join(m.configDir, "items", name+".lua"))
+	if err != nil {
+		m.state = stateError
+		m.errMsg = err.Error()
+		return m, nil
+	}
+	m.modName = name
+	m.installedName = name
+	m.modCode = string(data)
+	m.summary = "existing module loaded from your config"
+	// Seed the conversation so refinements have the current code as context.
+	m.msgs = []llm.Message{
+		{Role: "user", Content: fmt.Sprintf("Here is my existing module items/%s.lua. I will ask for revisions.", name)},
+		{Role: "assistant", Content: fmt.Sprintf("```lua\n%s```", m.modCode)},
+	}
+	m.state = statePreview
+	m.view.SetContent(m.modCode)
+	m.view.GotoTop()
+	return m, nil
+}
+
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.state {
 	case statePrompt, stateRefine:
+		// Module selector: left/right browse existing modules when the
+		// text input is empty (arrows otherwise move the input cursor).
+		if m.state == statePrompt && len(m.modules) > 0 && m.input.Value() == "" {
+			switch msg.Type {
+			case tea.KeyLeft, tea.KeyRight:
+				if m.selected == -1 {
+					m.selected = 0
+				} else if msg.Type == tea.KeyRight && m.selected < len(m.modules)-1 {
+					m.selected++
+				} else if msg.Type == tea.KeyLeft && m.selected > 0 {
+					m.selected--
+				}
+				return m, nil
+			case tea.KeyEnter:
+				if m.selected >= 0 {
+					return m.loadModule(m.modules[m.selected])
+				}
+			case tea.KeyEsc:
+				if m.selected >= 0 {
+					m.selected = -1
+					return m, nil
+				}
+			}
+		}
 		switch msg.Type {
 		case tea.KeyEnter:
 			text := strings.TrimSpace(m.input.Value())
@@ -303,6 +376,21 @@ func (m Model) View() string {
 	switch m.state {
 	case statePrompt:
 		body = "\nDescribe the widget you want:\n\n" + m.input.View() + "\n\n" + dimStyle.Render("enter: generate · esc: quit")
+		if len(m.modules) > 0 {
+			var chips []string
+			for i, name := range m.modules {
+				if i == m.selected {
+					chips = append(chips, selChipStyle.Render(name))
+				} else {
+					chips = append(chips, chipStyle.Render(name))
+				}
+			}
+			hint := "←/→: select module to edit"
+			if m.selected >= 0 {
+				hint = "enter: edit " + m.modules[m.selected] + " · esc: deselect"
+			}
+			body += "\n\nInstalled modules:\n" + strings.Join(chips, " ") + "\n" + dimStyle.Render(hint)
+		}
 	case stateRefine:
 		body = "\nRefine " + titleStyle.Render(m.modName) + ":\n\n" + m.input.View() + "\n\n" + dimStyle.Render("enter: regenerate · esc: back to preview")
 	case stateGenerating:
