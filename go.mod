@@ -1,4 +1,4 @@
-module github.com/mark/sbarai
+module github.com/williamhayesyoung/sbarai
 
 go 1.26.2
 

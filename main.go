@@ -8,9 +8,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/mark/sbarai/internal/llm"
-	"github.com/mark/sbarai/internal/sbcontext"
-	"github.com/mark/sbarai/internal/tui"
+	"github.com/williamhayesyoung/sbarai/internal/llm"
+	"github.com/williamhayesyoung/sbarai/internal/sbcontext"
+	"github.com/williamhayesyoung/sbarai/internal/tui"
 )
 
 func main() {

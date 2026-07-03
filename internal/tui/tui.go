@@ -15,9 +15,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/mark/sbarai/internal/install"
-	"github.com/mark/sbarai/internal/llm"
-	"github.com/mark/sbarai/internal/sbcontext"
+	"github.com/williamhayesyoung/sbarai/internal/install"
+	"github.com/williamhayesyoung/sbarai/internal/llm"
+	"github.com/williamhayesyoung/sbarai/internal/sbcontext"
 )
 
 type state int
